@@ -169,14 +169,14 @@ export function buildSchemaModel(bundle: SchemaBundle): SchemaModel {
   }
   for (const file of documents) {
     collectRefs(files[file]).forEach((ref) => {
-      const { id } = resolveRef(ref, file, files, quiet);
+      const { id } = resolveRef(ref, file, files, quiet, bundle.baseUrl);
       if (!id || classifiers.has(id)) return;
       const [doc, pointer] = [id.slice(0, id.indexOf("#")), id.slice(id.indexOf("#") + 1)];
       addClassifier(doc, pointer, getPointer(files[doc], pointer) as JsonSchema, pointer ? pointerName(pointer) : stem(doc));
     });
   }
 
-  const resolve = (ref: string, file: string) => resolveRef(ref, file, files, report);
+  const resolve = (ref: string, file: string) => resolveRef(ref, file, files, report, bundle.baseUrl);
 
   // 2. Aliases (chained) then unions: abstract only when every member is a class
   const aliasTarget = (id: DefId, seen = new Set<DefId>()): DefId => {
@@ -452,13 +452,13 @@ export function buildSchemaModel(bundle: SchemaBundle): SchemaModel {
     }
   });
 
-  return { classifiers, relations, usages, diagnostics, documents, root: bundle.root, defaultDefinition: defaultDefinition() };
+  return { classifiers, relations, usages, diagnostics, documents, root: bundle.root, baseUrl: bundle.baseUrl, defaultDefinition: defaultDefinition() };
 
   function defaultDefinition(): DefId | undefined {
     const root = files[bundle.root];
     if (!root) return undefined;
     if (typeof root.$ref === "string") {
-      const target = follow(resolveRef(root.$ref, bundle.root, files, quiet).id);
+      const target = follow(resolveRef(root.$ref, bundle.root, files, quiet, bundle.baseUrl).id);
       if (target && classifiers.has(target)) return target;
     }
     const rootId = `${bundle.root}#`;
@@ -480,7 +480,7 @@ export function findDefinition(model: SchemaModel, ref: string): DefId | undefin
   let id: DefId | undefined;
   try {
     const hash = ref.indexOf("#");
-    const url = documentUrl(hash < 0 ? ref : ref.slice(0, hash), model.root);
+    const url = documentUrl(hash < 0 ? ref : ref.slice(0, hash), model.root, model.baseUrl);
     id = `${url}#${hash < 0 ? "" : decodeURIComponent(ref.slice(hash + 1))}`;
   } catch {
     return undefined;

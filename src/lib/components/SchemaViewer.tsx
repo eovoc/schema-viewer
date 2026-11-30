@@ -25,6 +25,8 @@ export interface SchemaViewerProps {
   onError?: (error: Error) => void;
   /** How to download a schema (authentication, cache…). Default: fetch + JSON.parse */
   fetchSchema?: FetchSchema;
+  /** Base URL of the relative $ref ("mdj.json#/…") when `src` is a data: URL. Default DEFAULT_PROVIDER_URL */
+  baseUrl?: string;
   /** Show the table of contents. Default true */
   showToc?: boolean;
   /** Initial state of "Neighbour details" (attributes of the neighbouring classes). Default false */
@@ -38,11 +40,11 @@ export interface SchemaViewerProps {
 }
 
 export default function SchemaViewer(props: Readonly<SchemaViewerProps>) {
-  const { src, selected, onSelect, fetchSchema, showToc = true, neighbourDetails = false, showConstraints = true, showEnumerations = true, className, style } = props;
+  const { src, selected, onSelect, fetchSchema, baseUrl, showToc = true, neighbourDetails = false, showConstraints = true, showEnumerations = true, className, style } = props;
   const controlled = "selected" in props;
 
   // load the schema and the documents it references, then build the UML model
-  const loaded = useSchemaModel(src, { onLoad: props.onLoad, onError: props.onError, fetchSchema });
+  const loaded = useSchemaModel(src, { onLoad: props.onLoad, onError: props.onError, fetchSchema, baseUrl });
   const model = loaded.status === "ready" ? loaded.model : undefined;
 
   // selection: from the `selected` prop when controlled, otherwise kept here

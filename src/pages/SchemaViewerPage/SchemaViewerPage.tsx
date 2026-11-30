@@ -38,6 +38,9 @@ export default function SchemaViewerPage() {
     writeAddressBar(next);
   };
 
+  /** Default base of the relative $ref written in an inline (data: URL) schema */
+  const DEFAULT_PROVIDER_URL = "https://eovoc.github.io/eof-eos-validator/schemas/";
+
   return (
     <div className="page">
       <Navbar />
@@ -49,7 +52,7 @@ export default function SchemaViewerPage() {
           <button type="submit">Load</button>
         </form>
 
-        <SchemaViewer className="page-viewer" src={state.schema} selected={state.def} onSelect={select} />
+        <SchemaViewer className="page-viewer"  baseUrl={DEFAULT_PROVIDER_URL} src={state.schema} selected={state.def} onSelect={select} />
       </main>
     </div>
   );

@@ -16,10 +16,12 @@ export interface SchemaLoadCallbacks {
   onError?: (error: Error) => void;
   /** How to download a schema. Default: fetch + JSON.parse */
   fetchSchema?: FetchSchema;
+  /** Base URL of the relative $ref of an inline (data: URL) schema. Default DEFAULT_PROVIDER_URL */
+  baseUrl?: string;
 }
 
-/** Loads `src` and the schemas it references, then builds the UML model. Loads again only when `src` changes. */
-export function useSchemaModel(src: string, { onLoad, onError, fetchSchema }: SchemaLoadCallbacks): SchemaLoad {
+/** Loads `src` and the schemas it references, then builds the UML model. Loads again only when `src` or `baseUrl` changes. */
+export function useSchemaModel(src: string, { onLoad, onError, fetchSchema, baseUrl }: SchemaLoadCallbacks): SchemaLoad {
   // callbacks are read through a ref: a new function on each render of the parent must not reload the schema
   const callbacks = useRef({ onLoad, onError, fetchSchema });
   useEffect(() => {
@@ -29,7 +31,7 @@ export function useSchemaModel(src: string, { onLoad, onError, fetchSchema }: Sc
   const [result, setResult] = useState<{ src: string; loaded: SchemaLoad } | null>(null);
   useEffect(() => {
     const controller = new AbortController();
-    loadSchemaBundle(src, { signal: controller.signal, fetchSchema: callbacks.current.fetchSchema })
+    loadSchemaBundle(src, { signal: controller.signal, fetchSchema: callbacks.current.fetchSchema, baseUrl })
       .then((bundle) => {
         if (controller.signal.aborted) return;
         const model = buildSchemaModel(bundle);
@@ -43,7 +45,7 @@ export function useSchemaModel(src: string, { onLoad, onError, fetchSchema }: Sc
         callbacks.current.onError?.(error);
       });
     return () => controller.abort();
-  }, [src]);
+  }, [src, baseUrl]);
   // until the new schema is loaded, a result for a previous `src` is not shown
   return result?.src === src ? result.loaded : { status: "loading" };
 }

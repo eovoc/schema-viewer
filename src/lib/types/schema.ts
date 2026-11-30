@@ -18,6 +18,8 @@ export interface LoadError {
 export interface SchemaBundle {
   /** URL of the root document */
   root: string;
+  /** Base of the relative $ref written in a data: URL document (see LoadOptions.baseUrl) */
+  baseUrl?: string;
   /** Loaded documents, keyed by their absolute URL (root first) */
   documents: Record<string, JsonSchema>;
   /** For each document: the documents that reference it */
@@ -100,6 +102,8 @@ export interface SchemaModel {
   /** Root document, then the referenced ones */
   documents: string[];
   root: string;
+  /** Base of the relative $ref written in a data: URL document (see LoadOptions.baseUrl) */
+  baseUrl?: string;
   classifiers: Map<DefId, Classifier>;
   /** Links between classes (drawn in the diagram) */
   relations: Relation[];

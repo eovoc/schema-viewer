@@ -18,8 +18,12 @@ export function collectRefs(schema: unknown, refs: string[] = []): string[] {
     schema.forEach((item) => collectRefs(item, refs));
   } else if (schema && typeof schema === "object") {
     for (const [key, value] of Object.entries(schema)) {
-      if (key === "$ref" && typeof value === "string") refs.push(value);
-      else if (!["enum", "const", "examples", "default"].includes(key)) collectRefs(value, refs);
+      if (key === "$ref" && typeof value === "string") {
+        refs.push(value);
+      }
+      else if (!["enum", "const", "examples", "default"].includes(key)){
+        collectRefs(value, refs);
+      }
     }
   }
   return refs;
@@ -29,22 +33,22 @@ export function collectRefs(schema: unknown, refs: string[] = []): string[] {
  * URL of the document `file` (the part of a $ref before "#") designates, resolved against document `from`.
  * An empty `file` is `from` itself: new URL("", from) would do the same for http(s), but throws for a
  * data: URL (no path to resolve against).
+ * A data: URL has no location: a relative `file` written in it is resolved against `baseUrl` instead
+ * (throws when there is none).
  */
-export function documentUrl(file: string, from: string): string {
-  // if(isDataUrl(from)){
-  //   from = DEFAULT_PROVIDER_URL;
-  // }
-  return file ? new URL(file, from).href : from;
+export function documentUrl(file: string, from: string, baseUrl?: string): string {
+  if (!file) return from;
+  return new URL(file, isDataUrl(from) && baseUrl ? baseUrl : from).href;
 }
 
 /**
  * URL of the document a $ref points to, or undefined when it points inside the same document
  * or to a JSON Schema meta-schema.
  */
-export function referencedDocument(ref: string, from: string): string | undefined {
+export function referencedDocument(ref: string, from: string, baseUrl?: string): string | undefined {
   const file = ref.split("#")[0];
   if (!file) return undefined;
-  const url = documentUrl(file, from);
+  const url = documentUrl(file, from, baseUrl);
   return /^https?:\/\/json-schema\.org\//.test(url) ? undefined : url;
 }
 
@@ -72,8 +76,15 @@ export interface ResolvedRef {
  * Finds the target of `ref`, written in document `from`, among the loaded `documents`.
  * Tolerates (and reports) the malformed fragments found in mdj.json:
  * "#CountryCode" (anchor never declared) is read as "#/definitions/CountryCode".
+ * `baseUrl`: base of the relative references written in a data: URL document (see documentUrl).
  */
-export function resolveRef(ref: string, from: string, documents: Record<string, JsonSchema>, report: (message: string) => void): ResolvedRef {
+export function resolveRef(
+  ref: string,
+  from: string,
+  documents: Record<string, JsonSchema>,
+  report: (message: string) => void,
+  baseUrl?: string
+): ResolvedRef {
   const hash = ref.indexOf("#");
   let fragment = hash < 0 ? "" : ref.slice(hash + 1);
   try {
@@ -83,8 +94,7 @@ export function resolveRef(ref: string, from: string, documents: Record<string, 
   }
   let url: string;
   try {
-    console.log('resolving ref ['+ref+'] from url ['+from+']')
-    url = documentUrl(hash < 0 ? ref : ref.slice(0, hash), from);
+    url = documentUrl(hash < 0 ? ref : ref.slice(0, hash), from, baseUrl);
   } catch {
     report(`${fileName(from)}: invalid reference "${ref}"`);
     return { label: ref };
@@ -118,11 +128,13 @@ export function relativeRef(id: string, base: string): string {
   const hash = id.indexOf("#");
   const [url, pointer] = [id.slice(0, hash), id.slice(hash + 1)];
   if (url === base) return `#${pointer}`;
+  if (isDataUrl(base)) return id; // no directory: the payload may contain "/"
   const dir = base.slice(0, base.lastIndexOf("/") + 1);
   const relative = url.startsWith(dir) && !url.slice(dir.length).includes("/") ? url.slice(dir.length) : url;
   return `${relative}#${pointer}`;
 }
 
-export function isDataUrl(url:string): boolean{
-  return url.startsWith('data:');
+/** True for a data: URL (an inline document, decoded locally) */
+export function isDataUrl(url: string): boolean {
+  return url.startsWith("data:");
 }

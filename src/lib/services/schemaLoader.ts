@@ -1,13 +1,12 @@
 // Loads a JSON Schema by URL, then every document it references through $ref (recursively).
 //
 //   "#/definitions/X"             same document: nothing to load
-//   "mdj.json#/definitions/X"     relative: resolved against the URL of the document containing the $ref
+//   "mdj.json#/definitions/X"     relative: resolved against the URL of the document containing the $ref,
+//                                 or against `baseUrl` when that document is a data: URL (no location)
 //   "https://host/x.json#/…"      absolute: loaded as is
 //   "http://json-schema.org/…"    JSON Schema meta-schemas: never loaded
 import type { JsonSchema, LoadError, SchemaBundle } from "../types/schema";
-import {collectRefs, fileName, isDataUrl, referencedDocument} from "../utils/refs";
-
-export const  DEFAULT_PROVIDER_URL: string = "https://eovoc.github.io/eof-eos-validator/schemas/";
+import { collectRefs, fileName, isDataUrl, referencedDocument } from "../utils/refs";
 
 export type FetchSchema = (url: string, signal?: AbortSignal) => Promise<JsonSchema>;
 
@@ -16,6 +15,11 @@ export interface LoadOptions {
   fetchSchema?: FetchSchema;
   /** Maximum number of documents (protects against huge reference graphs). Default 100 */
   maxDocuments?: number;
+  /**
+   * Base URL of the relative $ref ("mdj.json#/…") written in an inline (data: URL) schema, which has no
+   * location of its own. Ends with "/" for a directory. Default DEFAULT_PROVIDER_URL
+   */
+  baseUrl?: string;
   signal?: AbortSignal;
 }
 
@@ -73,20 +77,16 @@ interface LoadState {
   referencedBy: Record<string, string[]>;
   errors: LoadError[];
   maxDocuments: number;
+  baseUrl: string;
 }
 
 /** URL of the document that `ref` points to; undefined for the same document, a meta-schema or an invalid reference (reported) */
 function targetDocument(ref: string, from: string, state: LoadState): string | undefined {
   try {
-    if(isDataUrl(from)){ //if 'from' is a data URL, replace with the default provider
-      from = DEFAULT_PROVIDER_URL;
-    }
-    const url = referencedDocument(ref, from);
+    const url = referencedDocument(ref, from, state.baseUrl);
     return url === from ? undefined : url;
   } catch {
-    // a data: URL has no location: a relative reference ("mdj.json#/…") cannot be resolved against it
-    const message = isDataUrl(from) ? "relative reference, cannot be resolved from an inline (data: URL) schema" : "invalid reference";
-    state.errors.push({ url: ref, from, message });
+    state.errors.push({ url: ref, from, message: "invalid reference" });
     return undefined;
   }
 }
@@ -140,24 +140,20 @@ async function loadLevel(level: string[], state: LoadState, fetchSchema: FetchSc
  */
 export async function loadSchemaBundle(rootUrl: string, options: LoadOptions = {}): Promise<SchemaBundle> {
   const { fetchSchema = defaultFetchSchema, maxDocuments = 100, signal } = options;
+  // the base itself may be relative: resolved against the current page, like the root
+  const baseUrl = new URL(options.baseUrl ?? "", globalThis.location?.href).href;
   // relative root URLs are resolved against the current page; the fragment is dropped
   const url = new URL(rootUrl.trim(), globalThis.location?.href);
   url.hash = "";
   const root = url.href;
 
-  const state: LoadState = { documents: {}, referencedBy: { [root]: [] }, errors: [], maxDocuments };
+  const state: LoadState = { documents: {}, referencedBy: { [root]: [] }, errors: [], maxDocuments, baseUrl };
   try {
     state.documents[root] = await fetchSchema(root, signal);
   } catch (e) {
     throw new Error(`${fileName(root)}: ${e instanceof Error ? e.message : e}`, { cause: e });
   }
 
-  if(isDataUrl(root)){
-    await loadLevel([DEFAULT_PROVIDER_URL], state, fetchSchema, signal);
-  }else{
-    await loadLevel([root], state, fetchSchema, signal);
-  }
-
-
-  return { root, documents: state.documents, referencedBy: state.referencedBy, errors: state.errors };
+  await loadLevel([root], state, fetchSchema, signal);
+  return { root, baseUrl, documents: state.documents, referencedBy: state.referencedBy, errors: state.errors };
 }
