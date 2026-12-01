@@ -5,7 +5,9 @@ import { escapePointer, getPointer, pointerName } from "./jsonPointer";
 
 /** Last part of a URL: "https://host/schemas/mdj.json" -> "mdj.json" (query, fragment and trailing slashes ignored) */
 export function fileName(url: string): string {
-  if (isDataUrl(url)) return "inline schema"; // the payload is not a name
+  if (isDataUrl(url)){
+    return "custom schema";
+  }  // the payload is not a name
   const end = url.search(/[?#]/);
   let path = end < 0 ? url : url.slice(0, end);
   while (path.endsWith("/")) path = path.slice(0, -1);
