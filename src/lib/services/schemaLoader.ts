@@ -6,7 +6,8 @@
 //   "https://host/x.json#/…"      absolute: loaded as is
 //   "http://json-schema.org/…"    JSON Schema meta-schemas: never loaded
 import type { JsonSchema, LoadError, SchemaBundle } from "../types/schema";
-import { collectRefs, fileName, isDataUrl, referencedDocument } from "../utils/refs";
+import { collectRefs, fileName, referencedDocument } from "../utils/refs";
+import {isDataUrl, getParameters} from "../utils/dataUrl";
 
 export type FetchSchema = (url: string, signal?: AbortSignal) => Promise<JsonSchema>;
 
@@ -47,7 +48,8 @@ export const defaultFetchSchema: FetchSchema = async (url, signal) => {
 // first: btoa only accepts Latin-1 characters. Base64 also keeps the URL free of the
 // characters that would break a markdown link, such as ")" or spaces.
 export function fromJsonDataUrl(url: string): Response {
-  const match = /^data:([^,]*?)(;base64)?,(.*)$/is.exec(url.trim());
+  // groups: type/subtype (parameters skipped), ";base64", data
+  const match = /^data:([^;,]*)(?:;[^;,=]*=[^;,]*)*(;base64)?,(.*)$/is.exec(url.trim());
   if (!match) throw new Error("invalid data URL");
   const [, mediaType, base64, payload] = match;
   let bytes: Uint8Array<ArrayBuffer>;
@@ -61,7 +63,7 @@ export function fromJsonDataUrl(url: string): Response {
   } catch (e) {
     throw new Error("invalid data URL encoding", { cause: e });
   }
-  const contentType = mediaType.split(";")[0].trim() || "application/json";
+  const contentType = mediaType.trim() || "application/json";
   return new Response(bytes, { headers: { "Content-Type": `${contentType};charset=utf-8` } });
 }
 
@@ -140,8 +142,19 @@ async function loadLevel(level: string[], state: LoadState, fetchSchema: FetchSc
  */
 export async function loadSchemaBundle(rootUrl: string, options: LoadOptions = {}): Promise<SchemaBundle> {
   const { fetchSchema = defaultFetchSchema, maxDocuments = 100, signal } = options;
-  // the base itself may be relative: resolved against the current page, like the root
-  const baseUrl = new URL(options.baseUrl ?? "", globalThis.location?.href).href;
+
+  let baseUrl = null;
+  if(isDataUrl(rootUrl)){
+    const dataUrlParameters = getParameters(rootUrl);
+    const origin = dataUrlParameters.get('origin') ?? null;
+    if(origin != null){
+      baseUrl = new URL(origin).href;
+    }
+  }
+  if(baseUrl == null){
+    // the base itself may be relative: resolved against the current page, like the root
+    baseUrl = new URL(options.baseUrl ?? "", globalThis.location?.href).href;
+  }
   // relative root URLs are resolved against the current page; the fragment is dropped
   const url = new URL(rootUrl.trim(), globalThis.location?.href);
   url.hash = "";
