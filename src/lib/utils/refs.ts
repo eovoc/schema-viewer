@@ -2,6 +2,7 @@
 // target of a $ref in the loaded documents (resolveRef) and the reverse (relativeRef).
 import type { JsonSchema } from "../types/schema";
 import { escapePointer, getPointer, pointerName } from "./jsonPointer";
+import {isDataUrl} from "./dataUrl";
 
 /** Last part of a URL: "https://host/schemas/mdj.json" -> "mdj.json" (query, fragment and trailing slashes ignored) */
 export function fileName(url: string): string {
@@ -134,9 +135,4 @@ export function relativeRef(id: string, base: string): string {
   const dir = base.slice(0, base.lastIndexOf("/") + 1);
   const relative = url.startsWith(dir) && !url.slice(dir.length).includes("/") ? url.slice(dir.length) : url;
   return `${relative}#${pointer}`;
-}
-
-/** True for a data: URL (an inline document, decoded locally) */
-export function isDataUrl(url: string): boolean {
-  return url.startsWith("data:");
 }
